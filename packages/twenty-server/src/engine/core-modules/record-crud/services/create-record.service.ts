@@ -5,6 +5,7 @@ import isEmpty from 'lodash.isempty';
 import { canObjectBeManagedByWorkflow } from 'twenty-shared/workflow';
 
 import { getAllSelectableFields } from 'src/engine/api/utils/get-all-selectable-fields.utils';
+import { getAllUpdatableFields } from 'src/engine/api/utils/get-all-updatable-fields.utils';
 import {
   RecordCrudException,
   RecordCrudExceptionCode,
@@ -86,6 +87,14 @@ export class CreateRecordService {
         });
 
       let selectedColumns = undefined;
+      let dataToInsert = {
+        ...transformedObjectRecord,
+        position,
+        createdBy: params.createdBy ?? {
+          source: FieldActorSource.WORKFLOW,
+          name: 'Workflow',
+        },
+      };
 
       const restrictedFields =
         repository.objectRecordsPermissions?.[
@@ -103,17 +112,32 @@ export class CreateRecordService {
         selectedColumns = Object.keys(selectableFields).filter(
           (key) => selectableFields[key],
         );
-      }
 
-      const insertResult = await repository.insert(
-        {
-          ...transformedObjectRecord,
+        const updatableFields = getAllUpdatableFields({
+          restrictedFields,
+          objectMetadata: {
+            objectMetadataMapItem: objectMetadataItemWithFieldsMaps,
+          },
+        });
+
+        const filteredData = Object.fromEntries(
+          Object.entries(transformedObjectRecord).filter(
+            ([key]) => updatableFields[key] !== false,
+          ),
+        );
+
+        dataToInsert = {
+          ...filteredData,
           position,
           createdBy: params.createdBy ?? {
             source: FieldActorSource.WORKFLOW,
             name: 'Workflow',
           },
-        },
+        };
+      }
+
+      const insertResult = await repository.insert(
+        dataToInsert,
         undefined,
         selectedColumns,
       );

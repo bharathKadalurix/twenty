@@ -6,6 +6,7 @@ import { isDefined, isValidUuid } from 'twenty-shared/utils';
 import { canObjectBeManagedByWorkflow } from 'twenty-shared/workflow';
 
 import { getAllSelectableFields } from 'src/engine/api/utils/get-all-selectable-fields.utils';
+import { getAllUpdatableFields } from 'src/engine/api/utils/get-all-updatable-fields.utils';
 import {
   RecordCrudException,
   RecordCrudExceptionCode,
@@ -123,16 +124,31 @@ export class UpdateRecordService {
         );
       }
 
+      let updatableFields: Record<string, boolean> | undefined;
+
+      if (!isEmpty(restrictedFields)) {
+        updatableFields = getAllUpdatableFields({
+          restrictedFields,
+          objectMetadata: {
+            objectMetadataMapItem: objectMetadataItemWithFieldsMaps,
+          },
+        });
+      }
+
       const objectRecordWithFilteredFields = Object.keys(objectRecord).reduce(
         (acc, key) => {
-          if (fieldsToUpdateArray.includes(key)) {
-            return {
-              ...acc,
-              [key]: objectRecord[key],
-            };
+          const isFieldAllowed =
+            fieldsToUpdateArray.includes(key) &&
+            (!updatableFields || updatableFields[key] !== false);
+
+          if (!isFieldAllowed) {
+            return acc;
           }
 
-          return acc;
+          return {
+            ...acc,
+            [key]: objectRecord[key],
+          };
         },
         {},
       );

@@ -5,6 +5,7 @@ import { isDefined } from 'twenty-shared/utils';
 import { canObjectBeManagedByWorkflow } from 'twenty-shared/workflow';
 
 import { getAllSelectableFields } from 'src/engine/api/utils/get-all-selectable-fields.utils';
+import { getAllUpdatableFields } from 'src/engine/api/utils/get-all-updatable-fields.utils';
 import {
   RecordCrudException,
   RecordCrudExceptionCode,
@@ -138,6 +139,7 @@ export class UpsertRecordService {
         .filter(isDefined);
 
       let selectedColumns = undefined;
+      let dataToUpsert = transformedObjectRecord;
 
       const restrictedFields =
         repository.objectRecordsPermissions?.[
@@ -155,10 +157,23 @@ export class UpsertRecordService {
         selectedColumns = Object.keys(selectableFields).filter(
           (key) => selectableFields[key],
         );
+
+        const updatableFields = getAllUpdatableFields({
+          restrictedFields,
+          objectMetadata: {
+            objectMetadataMapItem: objectMetadataItemWithFieldsMaps,
+          },
+        });
+
+        dataToUpsert = Object.fromEntries(
+          Object.entries(dataToUpsert).filter(
+            ([key]) => updatableFields[key] !== false,
+          ),
+        );
       }
 
       const upsertResult = await repository.upsert(
-        transformedObjectRecord,
+        dataToUpsert,
         {
           conflictPaths: conflictPaths,
           indexPredicate:
