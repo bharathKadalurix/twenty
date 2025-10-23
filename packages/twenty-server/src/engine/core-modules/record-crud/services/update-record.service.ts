@@ -1,9 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import deepEqual from 'deep-equal';
+import isEmpty from 'lodash.isempty';
 import { isDefined, isValidUuid } from 'twenty-shared/utils';
 import { canObjectBeManagedByWorkflow } from 'twenty-shared/workflow';
 
+import { getAllSelectableFields } from 'src/engine/api/utils/get-all-selectable-fields.utils';
 import {
   RecordCrudException,
   RecordCrudExceptionCode,
@@ -59,10 +61,37 @@ export class UpdateRecordService {
           rolePermissionConfig,
         );
 
+      const { objectMetadataItemWithFieldsMaps } =
+        await this.workflowCommonWorkspaceService.getObjectMetadataItemWithFieldsMaps(
+          objectName,
+          workspaceId,
+        );
+
+      let selectedColumns = undefined;
+
+      const restrictedFields =
+        repository.objectRecordsPermissions?.[
+          objectMetadataItemWithFieldsMaps.id
+        ]?.restrictedFields;
+
+      if (!isEmpty(restrictedFields)) {
+        const selectableFields = getAllSelectableFields({
+          restrictedFields,
+          objectMetadata: {
+            objectMetadataMapItem: objectMetadataItemWithFieldsMaps,
+          },
+        });
+
+        selectedColumns = Object.keys(selectableFields).filter(
+          (key) => selectableFields[key],
+        );
+      }
+
       const previousObjectRecord = await repository.findOne({
         where: {
           id: objectRecordId,
         },
+        select: selectedColumns,
       });
 
       if (!previousObjectRecord) {
@@ -81,12 +110,6 @@ export class UpdateRecordService {
           result: previousObjectRecord,
         };
       }
-
-      const { objectMetadataItemWithFieldsMaps } =
-        await this.workflowCommonWorkspaceService.getObjectMetadataItemWithFieldsMaps(
-          objectName,
-          workspaceId,
-        );
 
       if (
         !canObjectBeManagedByWorkflow({
@@ -126,9 +149,14 @@ export class UpdateRecordService {
       };
 
       if (!deepEqual(updatedObjectRecord, previousObjectRecord)) {
-        await repository.update(objectRecordId, {
-          ...transformedObjectRecord,
-        });
+        await repository.update(
+          objectRecordId,
+          {
+            ...transformedObjectRecord,
+          },
+          undefined,
+          selectedColumns,
+        );
       }
 
       this.logger.log(`Record updated successfully in ${objectName}`);

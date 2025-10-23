@@ -1,8 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { isDefined } from 'class-validator';
+import isEmpty from 'lodash.isempty';
 import { canObjectBeManagedByWorkflow } from 'twenty-shared/workflow';
 
+import { getAllSelectableFields } from 'src/engine/api/utils/get-all-selectable-fields.utils';
 import {
   RecordCrudException,
   RecordCrudExceptionCode,
@@ -83,14 +85,38 @@ export class CreateRecordService {
           objectMetadataMapItem: objectMetadataItemWithFieldsMaps,
         });
 
-      const insertResult = await repository.insert({
-        ...transformedObjectRecord,
-        position,
-        createdBy: params.createdBy ?? {
-          source: FieldActorSource.WORKFLOW,
-          name: 'Workflow',
+      let selectedColumns = undefined;
+
+      const restrictedFields =
+        repository.objectRecordsPermissions?.[
+          objectMetadataItemWithFieldsMaps.id
+        ]?.restrictedFields;
+
+      if (!isEmpty(restrictedFields)) {
+        const selectableFields = getAllSelectableFields({
+          restrictedFields,
+          objectMetadata: {
+            objectMetadataMapItem: objectMetadataItemWithFieldsMaps,
+          },
+        });
+
+        selectedColumns = Object.keys(selectableFields).filter(
+          (key) => selectableFields[key],
+        );
+      }
+
+      const insertResult = await repository.insert(
+        {
+          ...transformedObjectRecord,
+          position,
+          createdBy: params.createdBy ?? {
+            source: FieldActorSource.WORKFLOW,
+            name: 'Workflow',
+          },
         },
-      });
+        undefined,
+        selectedColumns,
+      );
 
       const [createdRecord] = insertResult.generatedMaps;
 

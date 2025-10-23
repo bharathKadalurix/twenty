@@ -1,8 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 
+import isEmpty from 'lodash.isempty';
 import { isDefined } from 'twenty-shared/utils';
 import { canObjectBeManagedByWorkflow } from 'twenty-shared/workflow';
 
+import { getAllSelectableFields } from 'src/engine/api/utils/get-all-selectable-fields.utils';
 import {
   RecordCrudException,
   RecordCrudExceptionCode,
@@ -135,13 +137,38 @@ export class UpsertRecordService {
         )
         .filter(isDefined);
 
-      const upsertResult = await repository.upsert(transformedObjectRecord, {
-        conflictPaths: conflictPaths,
-        indexPredicate:
-          indexPredicate.length > 0
-            ? `${indexPredicate.join(' AND ')}`
-            : undefined,
-      });
+      let selectedColumns = undefined;
+
+      const restrictedFields =
+        repository.objectRecordsPermissions?.[
+          objectMetadataItemWithFieldsMaps.id
+        ]?.restrictedFields;
+
+      if (!isEmpty(restrictedFields)) {
+        const selectableFields = getAllSelectableFields({
+          restrictedFields,
+          objectMetadata: {
+            objectMetadataMapItem: objectMetadataItemWithFieldsMaps,
+          },
+        });
+
+        selectedColumns = Object.keys(selectableFields).filter(
+          (key) => selectableFields[key],
+        );
+      }
+
+      const upsertResult = await repository.upsert(
+        transformedObjectRecord,
+        {
+          conflictPaths: conflictPaths,
+          indexPredicate:
+            indexPredicate.length > 0
+              ? `${indexPredicate.join(' AND ')}`
+              : undefined,
+        },
+        undefined,
+        selectedColumns,
+      );
 
       const upsertedRecordId = upsertResult.identifiers?.[0].id;
 
@@ -156,6 +183,7 @@ export class UpsertRecordService {
         where: {
           id: upsertedRecordId,
         },
+        select: selectedColumns,
       });
 
       if (!upsertedRecord) {
