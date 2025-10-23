@@ -5,7 +5,7 @@ import isEmpty from 'lodash.isempty';
 import { canObjectBeManagedByWorkflow } from 'twenty-shared/workflow';
 
 import { getAllSelectableFields } from 'src/engine/api/utils/get-all-selectable-fields.utils';
-import { getAllUpdatableFields } from 'src/engine/api/utils/get-all-updatable-fields.utils';
+import { getAllUpdatableFields } from 'src/engine/api/utils/get-all-updatable-fields.util';
 import {
   RecordCrudException,
   RecordCrudExceptionCode,
