@@ -1,0 +1,22 @@
+FROM minio/minio:latest
+
+# Install mc (MinIO Client)
+RUN curl https://dl.min.io/client/mc/release/linux-amd64/mc -o /usr/local/bin/mc && \
+    chmod +x /usr/local/bin/mc
+
+# Create startup script
+RUN echo '#!/bin/sh' > /start.sh && \
+    echo 'echo "Starting MinIO with auto bucket creation..."' >> /start.sh && \
+    echo 'minio server /data --console-address ":9001" &' >> /start.sh && \
+    echo 'MINIO_PID=$!' >> /start.sh && \
+    echo 'sleep 10' >> /start.sh && \
+    echo 'mc alias set local http://localhost:9000 ${MINIO_ROOT_USER} ${MINIO_ROOT_PASSWORD}' >> /start.sh && \
+    echo 'mc mb local/twenty --ignore-existing' >> /start.sh && \
+    echo 'mc anonymous set public local/twenty' >> /start.sh && \
+    echo 'echo "Bucket twenty created and ready"' >> /start.sh && \
+    echo 'wait $MINIO_PID' >> /start.sh && \
+    chmod +x /start.sh
+
+EXPOSE 9000 9001
+
+ENTRYPOINT ["/start.sh"]
